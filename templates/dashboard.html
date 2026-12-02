@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mental Health Analytics Dashboard</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="{{ url_for('static', filename='dashboard.css') }}" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+
+<div class="dash">
+
+  <!-- ===== Header ===== -->
+  <header class="dash-header">
+    <div class="dash-title-block">
+      <div class="eyebrow"><span class="pulse-dot"></span>Wellbeing Analytics · Survey Cohort</div>
+      <h1>Mental Health Dashboard</h1>
+      <p>Stress, anxiety and risk signals across 300,000 respondents in 10 countries.</p>
+    </div>
+    <div class="dash-meta">
+      <div>RESPONDENTS: <strong id="kpi-total-meta">{{ total_records }}</strong></div>
+      <div>SOURCE: project4.csv</div>
+      <div>UPDATED: 15 Jul 2026</div>
+    </div>
+  </header>
+
+  <!-- ===== Signature waveform divider ===== -->
+  <svg class="waveform" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true">
+    <polyline points="0,20 60,20 80,6 100,34 120,20 300,20 320,10 340,30 360,20 600,20 620,4 640,36 660,20 900,20 920,12 940,28 960,20 1200,20"
+      fill="none" stroke="currentColor" stroke-width="1.6"/>
+  </svg>
+
+  <!-- ===== Tabs ===== -->
+  <nav class="tabs-row">
+    <button class="tab-btn active" data-tab="tab-overview">Overview</button>
+    <button class="tab-btn" data-tab="tab-demographics">Demographics</button>
+    <button class="tab-btn" data-tab="tab-risk">Risk Factors</button>
+    <button class="tab-btn" data-tab="tab-trends">Trends</button>
+    <button class="tab-btn" data-tab="tab-predict">Predict</button>
+    <button class="tab-btn" data-tab="tab-models">Models</button>
+  </nav>
+
+  <!-- ===== KPI strip (always visible) ===== -->
+  <div class="kpi-filter-bar" id="kpi-filter-bar" style="display:none;">
+    <span>Showing metrics for</span>
+    <strong id="kpi-filter-label">All Occupations</strong>
+    <button type="button" id="kpi-filter-reset">Reset</button>
+  </div>
+  <section class="kpi-strip">
+    <div class="kpi-card" style="--accent:#1F4A46">
+      <span class="kpi-label">Respondents</span>
+      <div class="kpi-value mono" id="kpi-total">{{ total_records }}</div>
+    </div>
+    <div class="kpi-card" style="--accent:#B85C4E">
+      <span class="kpi-label">Avg Stress Score</span>
+      <div class="kpi-value mono" id="kpi-stress">{{ avg_stress }}<span class="unit">/ 10</span></div>
+    </div>
+    <div class="kpi-card" style="--accent:#5B7C99">
+      <span class="kpi-label">Avg Anxiety Score</span>
+      <div class="kpi-value mono" id="kpi-anxiety">{{ avg_anxiety }}<span class="unit">/ 10</span></div>
+    </div>
+    <div class="kpi-card" style="--accent:#D08A3E">
+      <span class="kpi-label">High Risk Cohort</span>
+      <div class="kpi-value mono" id="kpi-risk">—</div>
+      <div class="kpi-sub">risk score ≥ 7</div>
+    </div>
+    <div class="kpi-card" style="--accent:#7C9885">
+      <span class="kpi-label">Avg Work Hours</span>
+      <div class="kpi-value mono" id="kpi-hours">{{ avg_work }}<span class="unit">/ wk</span></div>
+    </div>
+  </section>
+
+  <!-- ===== Overview tab ===== -->
+  <section id="tab-overview" class="tab-panel active">
+    <div class="panel-grid">
+      <div class="panel span-12">
+        <div class="panel-head">
+          <h3>Stress by age &amp; gender</h3>
+          <div class="select-wrap">
+            <span class="tag">Bar</span>
+            <select id="age-band-select" aria-label="Filter by 5-year age band"></select>
+          </div>
+        </div>
+        <p class="panel-note">Average stress score at each age, split by gender.</p>
+        <div id="chart-age-stress" class="chart"></div>
+      </div>
+      <div class="panel span-12">
+        <div class="panel-head"><h3>Population by country</h3><span class="tag">Bar</span></div>
+        <p class="panel-note">Respondent count across every country in the survey.</p>
+        <div id="chart-country-pop" class="chart"></div>
+      </div>
+      <div class="panel span-6">
+        <div class="panel-head"><h3>Risk vs work hours</h3><span class="tag">Line</span></div>
+        <p class="panel-note">Average weekly work hours at each mental health risk level.</p>
+        <div id="chart-risk-hours" class="chart"></div>
+      </div>
+      <div class="panel span-6">
+        <div class="panel-head"><h3>Age distribution by gender</h3><span class="tag">Box</span></div>
+        <p class="panel-note">Dashed line marks the cohort's mean age.</p>
+        <div id="chart-age-gender-box" class="chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Demographics tab ===== -->
+  <section id="tab-demographics" class="tab-panel">
+    <div class="panel-grid">
+      <div class="panel span-4">
+        <div class="panel-head"><h3>Occupational Distribution</h3><span class="tag">Pie</span></div>
+        <p class="panel-note">Share of respondents by occupation.</p>
+        <div id="chart-occ-pie" class="chart"></div>
+      </div>
+      <div class="panel span-4">
+        <div class="panel-head"><h3>Gender Distribution</h3><span class="tag">Pie</span></div>
+        <p class="panel-note">Share of respondents by gender.</p>
+        <div id="chart-gender-pie" class="chart"></div>
+      </div>
+      <div class="panel span-4">
+        <div class="panel-head">
+          <h3>Risk by occupation</h3>
+          <div class="select-wrap">
+            <span class="tag">Bar</span>
+            <select id="occ-select" aria-label="Choose occupation"></select>
+          </div>
+        </div>
+        <p class="panel-note">Distribution of risk scores for the selected occupation. Also updates the KPI cards above.</p>
+        <div id="chart-risk-occ" class="chart"></div>
+      </div>
+      <div class="panel span-12">
+        <div class="panel-head"><h3>Stress by occupation, split by gender</h3><span class="tag">Box</span></div>
+        <p class="panel-note">Spread of stress scores across occupations, grouped by gender.</p>
+        <div id="chart-occ-stress-box" class="chart" style="min-height:340px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Risk Factors tab ===== -->
+  <section id="tab-risk" class="tab-panel">
+    <div class="panel-grid">
+      <div class="panel span-6">
+        <div class="panel-head"><h3>Correlation heatmap</h3><span class="tag">Heatmap</span></div>
+        <p class="panel-note">Pairwise correlation across numeric survey fields.</p>
+        <div id="chart-heatmap" class="chart" style="min-height:380px"></div>
+      </div>
+      <div class="panel span-6">
+        <div class="panel-head"><h3>Therapy history vs risk</h3><span class="tag">Bar</span></div>
+        <p class="panel-note">Average mental health risk, by therapy history and gender.</p>
+        <div id="chart-therapy-risk" class="chart"></div>
+      </div>
+      <div class="panel span-6">
+        <div class="panel-head"><h3>Social support</h3><span class="tag">Grouped bar</span></div>
+        <p class="panel-note">Avg stress, anxiety and depression scores by social support level.</p>
+        <div id="chart-social-support" class="chart"></div>
+      </div>
+      <div class="panel span-6">
+        <div class="panel-head"><h3>Exercise frequency</h3><span class="tag">Grouped bar</span></div>
+        <p class="panel-note">Avg stress, anxiety and depression scores by exercise frequency.</p>
+        <div id="chart-exercise-freq" class="chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Trends tab ===== -->
+  <section id="tab-trends" class="tab-panel">
+    <div class="panel-grid">
+      <div class="panel span-12">
+        <div class="panel-head">
+          <h3>Monthly risk trend by gender</h3>
+          <div class="select-wrap">
+            <span class="tag">Line</span>
+            <select id="month-select" aria-label="Highlight a month"></select>
+          </div>
+        </div>
+        <p class="panel-note">Average mental health risk score by survey month.</p>
+        <div id="chart-monthly-trend" class="chart" style="min-height:380px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Predict tab ===== -->
+  <section id="tab-predict" class="tab-panel">
+    <div class="panel-grid">
+      <div class="panel span-6">
+        <div class="panel-head">
+          <h3>Predict mental health risk</h3>
+          <div class="select-wrap">
+            <span class="tag">Model</span>
+            <select id="predict-model-select" aria-label="Choose prediction model"></select>
+          </div>
+        </div>
+        <p class="panel-note">Enter a respondent's info to get a Low / Medium / High risk prediction from the trained model.</p>
+        <form id="predict-form" class="predict-form">
+          <div class="predict-grid">
+            <label>Age<input type="number" name="age" min="18" max="90" value="30" required></label>
+            <label>Gender
+              <select name="gender">
+                <option>Female</option><option>Male</option><option>Non-binary</option><option>Prefer not to say</option>
+              </select>
+            </label>
+            <label>Country
+              <select name="country">
+                <option>Australia</option><option>Bangladesh</option><option>Canada</option><option>Germany</option>
+                <option>India</option><option>Pakistan</option><option>Saudi Arabia</option><option>UAE</option>
+                <option>UK</option><option>USA</option>
+              </select>
+            </label>
+            <label>Occupation
+              <select name="occupation">
+                <option>Data Scientist</option><option>Designer</option><option>Doctor</option><option>Freelancer</option>
+                <option>Manager</option><option>Researcher</option><option>Software Engineer</option>
+                <option>Student</option><option>Teacher</option><option>Unemployed</option>
+              </select>
+            </label>
+            <label>Work hours / week<input type="number" name="work_hours_per_week" min="0" max="100" value="40" required></label>
+            <label>Screen time (hrs/day)<input type="number" step="0.1" name="screen_time_hours" min="0" max="24" value="6" required></label>
+            <label>Sleep hours<input type="number" step="0.1" name="sleep_hours" min="0" max="14" value="7" required></label>
+            <label>Sleep quality
+              <select name="sleep_quality">
+                <option>Excellent</option><option>Good</option><option selected>Average</option><option>Poor</option>
+              </select>
+            </label>
+            <label>Exercise frequency
+              <select name="exercise_frequency">
+                <option>Never</option><option>Rarely</option><option selected>Sometimes</option><option>Regularly</option>
+              </select>
+            </label>
+            <label>Stress score (0-10)<input type="number" name="stress_score" min="0" max="10" value="5" required></label>
+            <label>Anxiety score (0-10)<input type="number" name="anxiety_score" min="0" max="10" value="5" required></label>
+            <label>Depression score (0-10)<input type="number" name="depression_score" min="0" max="10" value="5" required></label>
+            <label>Social support
+              <select name="social_support">
+                <option>Weak</option><option selected>Moderate</option><option>Strong</option>
+              </select>
+            </label>
+            <label>Therapy history
+              <select name="therapy_history"><option>No</option><option>Yes</option></select>
+            </label>
+            <label>Family history of mental illness
+              <select name="family_history_mental_illness"><option>No</option><option>Yes</option></select>
+            </label>
+            <label>Academic/job pressure (0-10)<input type="number" name="academic_or_job_pressure" min="0" max="10" value="5" required></label>
+            <label>Financial stress (0-10)<input type="number" name="financial_stress_score" min="0" max="10" value="5" required></label>
+          </div>
+          <button type="submit" class="predict-btn">Predict risk</button>
+        </form>
+      </div>
+      <div class="panel span-6">
+        <div class="panel-head"><h3>Prediction result</h3><span class="tag" id="predict-result-tag">—</span></div>
+        <div id="predict-result">
+          <p class="panel-note">Fill in the form and click "Predict risk" to see a result here.</p>
+        </div>
+        <div class="risk-legend" id="risk-guide">
+          <div class="risk-legend-title">Risk category guide</div>
+          <div class="risk-legend-row">
+            <span class="risk-dot" style="background:#7C9885"></span>
+            <span><strong>Low</strong> — indicators sit in a healthy range; standard check-ins are enough.</span>
+          </div>
+          <div class="risk-legend-row">
+            <span class="risk-dot" style="background:#D08A3E"></span>
+            <span><strong>Medium</strong> — some elevated stress signals worth monitoring, with light intervention.</span>
+          </div>
+          <div class="risk-legend-row">
+            <span class="risk-dot" style="background:#B85C4E"></span>
+            <span><strong>High</strong> — multiple risk factors elevated; closer follow-up or support is recommended.</span>
+          </div>
+          <div class="risk-legend-footnote">
+            Predictions are generated from patterns learned across 300,000 survey respondents in 10 countries — useful for awareness and triage, not a clinical diagnosis.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Models tab ===== -->
+  <section id="tab-models" class="tab-panel">
+    <div class="panel-grid">
+      <div class="panel span-7">
+        <div class="panel-head"><h3>Model accuracy share</h3><span class="tag">Donut</span></div>
+        <p class="panel-note">Each model's test-set accuracy, shown as a share of the total across all 6 models. The best-performing model is pulled out.</p>
+        <div id="chart-model-accuracy" class="chart" style="min-height:400px"></div>
+      </div>
+      <div class="panel span-5">
+        <div class="panel-head"><h3>Leaderboard</h3><span class="tag">Ranked</span></div>
+        <p class="panel-note">Same numbers, ranked top to bottom.</p>
+        <div id="model-leaderboard" class="model-leaderboard"></div>
+      </div>
+      <div class="panel span-12">
+        <div class="panel-head"><h3>ROC curves</h3><span class="tag">Macro-average, one-vs-rest</span></div>
+        <p class="panel-note">True positive rate vs. false positive rate for each model, averaged across the Low/Medium/High classes. Higher and further left (toward the top-left corner) is better.</p>
+        <img src="{{ url_for('static', filename='roc_curves.png') }}" alt="ROC curves comparing all 6 models" class="roc-image">
+      </div>
+      <div class="panel span-12">
+        <div class="panel-head"><h3>Confusion matrices</h3><span class="tag">All models</span></div>
+        <p class="panel-note">Predicted vs. actual risk category on the held-out test set, for each model.</p>
+        <img src="{{ url_for('static', filename='confusion_matrices.png') }}" alt="Confusion matrices for all 6 models" style="width:100%; height:auto; border-radius:8px;">
+      </div>
+    </div>
+  </section>
+
+  <footer class="dash-footer">
+    <span>MENTAL HEALTH DASHBOARD</span>
+    <span>DATA IS AGGREGATED &amp; ANONYMIZED</span>
+  </footer>
+
+</div>
+
+<script src="{{ url_for('static', filename='data.js') }}"></script>
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+<script src="{{ url_for('static', filename='predict.js') }}"></script>
+</body>
+</html>
